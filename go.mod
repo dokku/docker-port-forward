@@ -4,7 +4,7 @@ go 1.26.11
 
 require (
 	github.com/compose-spec/compose-go/v2 v2.17.0
-	github.com/josegonzalez/cli-skeleton v0.26.0
+	github.com/josegonzalez/cli-skeleton v0.27.0
 	github.com/mitchellh/cli v1.1.5
 	github.com/opencontainers/image-spec v1.1.1
 	github.com/posener/complete v1.2.3
@@ -14,6 +14,7 @@ require (
 require (
 	github.com/docker/go-connections v0.8.2 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
+	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
 
 require (
