@@ -1,12 +1,8 @@
 package commands
 
 import (
-	"context"
 	"fmt"
-	"os"
-	"os/signal"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/dokku/docker-port-forward/portforward"
@@ -53,29 +49,88 @@ func (c *PortForwardCommand) Help() string {
 	return command.CommandHelp(c)
 }
 
-func (c *PortForwardCommand) Examples() map[string]string {
-	appName := os.Getenv("CLI_APP_NAME")
-	return map[string]string{
-		"Forward localhost:8080 to port 80 on a container": fmt.Sprintf("%s %s my-container 8080:80", appName, c.Name()),
-		"Use the same port locally and remotely":           fmt.Sprintf("%s %s my-container 5000", appName, c.Name()),
-		"Forward an auto-allocated local port":             fmt.Sprintf("%s %s my-container :5000", appName, c.Name()),
-		"Forward multiple ports at once":                   fmt.Sprintf("%s %s my-container 8080:80 5432:5432", appName, c.Name()),
-		"Auto-detect listening ports":                      fmt.Sprintf("%s %s my-container", appName, c.Name()),
-		"Run in the background":                            fmt.Sprintf("%s %s --detach --name mydb my-container 5432:5432", appName, c.Name()),
-		"Keep a detached helper from restarting":           fmt.Sprintf("%s %s --detach --restart no my-container 5432:5432", appName, c.Name()),
-		"Forward to an explicit container by id":           fmt.Sprintf("%s %s container/abc123 8080:80", appName, c.Name()),
-		"Forward to a Compose service":                     fmt.Sprintf("%s %s service/web 8080:80", appName, c.Name()),
-		"Bind all interfaces":                              fmt.Sprintf("%s %s --address 0.0.0.0 my-container 8080:80", appName, c.Name()),
-		"Add extra labels to the helper":                   fmt.Sprintf("%s %s --label team=backend --label env=dev my-container 8080:80", appName, c.Name()),
-		"Bind each port on its own address":                fmt.Sprintf("%s %s my-container 127.0.0.1:8080:80 0.0.0.0:5432:5432", appName, c.Name()),
-		"Bind all interfaces, IPv4 and IPv6":               fmt.Sprintf("%s %s --address '*' my-container 8080:80", appName, c.Name()),
-		"Bind one port on all interfaces":                  fmt.Sprintf("%s %s my-container :8080:80", appName, c.Name()),
-		"Wait for replies after a client half-closes":      fmt.Sprintf("%s %s --detach --tcp-half-close-timeout 100000000s my-container 8080:80", appName, c.Name()),
-		"Forward a privileged port":                        fmt.Sprintf("%s %s --skip-preflight my-container 80:80", appName, c.Name()),
-		"Only accept clients from one network":             fmt.Sprintf("%s %s --address 0.0.0.0 --source-range 10.0.0.0/8 my-container 5432:5432", appName, c.Name()),
-		"Configure the helper's logging":                   fmt.Sprintf("%s %s --detach --log-driver json-file --log-opt max-size=10m my-container 8080:80", appName, c.Name()),
-		"Forward a UDP port":                               fmt.Sprintf("%s %s my-container 53:53/udp", appName, c.Name()),
-		"Mix TCP and UDP in one command":                   fmt.Sprintf("%s %s my-container 8080:80 53:53/udp", appName, c.Name()),
+func (c *PortForwardCommand) Examples() []command.Example {
+	return []command.Example{
+		{
+			Description: "Forward localhost:8080 to port 80 on a container",
+			Command:     fmt.Sprintf("%s %s my-container 8080:80", c.AppName(), c.Name()),
+		},
+		{
+			Description: "Use the same port locally and remotely",
+			Command:     fmt.Sprintf("%s %s my-container 5000", c.AppName(), c.Name()),
+		},
+		{
+			Description: "Forward an auto-allocated local port",
+			Command:     fmt.Sprintf("%s %s my-container :5000", c.AppName(), c.Name()),
+		},
+		{
+			Description: "Forward multiple ports at once",
+			Command:     fmt.Sprintf("%s %s my-container 8080:80 5432:5432", c.AppName(), c.Name()),
+		},
+		{
+			Description: "Auto-detect listening ports",
+			Command:     fmt.Sprintf("%s %s my-container", c.AppName(), c.Name()),
+		},
+		{
+			Description: "Run in the background",
+			Command:     fmt.Sprintf("%s %s --detach --name mydb my-container 5432:5432", c.AppName(), c.Name()),
+		},
+		{
+			Description: "Keep a detached helper from restarting",
+			Command:     fmt.Sprintf("%s %s --detach --restart no my-container 5432:5432", c.AppName(), c.Name()),
+		},
+		{
+			Description: "Forward to an explicit container by id",
+			Command:     fmt.Sprintf("%s %s container/abc123 8080:80", c.AppName(), c.Name()),
+		},
+		{
+			Description: "Forward to a Compose service",
+			Command:     fmt.Sprintf("%s %s service/web 8080:80", c.AppName(), c.Name()),
+		},
+		{
+			Description: "Bind all interfaces",
+			Command:     fmt.Sprintf("%s %s --address 0.0.0.0 my-container 8080:80", c.AppName(), c.Name()),
+		},
+		{
+			Description: "Add extra labels to the helper",
+			Command:     fmt.Sprintf("%s %s --label team=backend --label env=dev my-container 8080:80", c.AppName(), c.Name()),
+		},
+		{
+			Description: "Bind each port on its own address",
+			Command:     fmt.Sprintf("%s %s my-container 127.0.0.1:8080:80 0.0.0.0:5432:5432", c.AppName(), c.Name()),
+		},
+		{
+			Description: "Bind all interfaces, IPv4 and IPv6",
+			Command:     fmt.Sprintf("%s %s --address '*' my-container 8080:80", c.AppName(), c.Name()),
+		},
+		{
+			Description: "Bind one port on all interfaces",
+			Command:     fmt.Sprintf("%s %s my-container :8080:80", c.AppName(), c.Name()),
+		},
+		{
+			Description: "Wait for replies after a client half-closes",
+			Command:     fmt.Sprintf("%s %s --detach --tcp-half-close-timeout 100000000s my-container 8080:80", c.AppName(), c.Name()),
+		},
+		{
+			Description: "Forward a privileged port",
+			Command:     fmt.Sprintf("%s %s --skip-preflight my-container 80:80", c.AppName(), c.Name()),
+		},
+		{
+			Description: "Only accept clients from one network",
+			Command:     fmt.Sprintf("%s %s --address 0.0.0.0 --source-range 10.0.0.0/8 my-container 5432:5432", c.AppName(), c.Name()),
+		},
+		{
+			Description: "Configure the helper's logging",
+			Command:     fmt.Sprintf("%s %s --detach --log-driver json-file --log-opt max-size=10m my-container 8080:80", c.AppName(), c.Name()),
+		},
+		{
+			Description: "Forward a UDP port",
+			Command:     fmt.Sprintf("%s %s my-container 53:53/udp", c.AppName(), c.Name()),
+		},
+		{
+			Description: "Mix TCP and UDP in one command",
+			Command:     fmt.Sprintf("%s %s my-container 8080:80 53:53/udp", c.AppName(), c.Name()),
+		},
 	}
 }
 
@@ -100,12 +155,18 @@ func (c *PortForwardCommand) AutocompleteArgs() complete.Predictor {
 	return complete.PredictNothing
 }
 
-func (c *PortForwardCommand) ParsedArguments(args []string) (map[string]command.Argument, error) {
-	return command.ParseArguments(args, c.Arguments())
-}
-
 func (c *PortForwardCommand) FlagSet() *flag.FlagSet {
-	f := c.Meta.FlagSet(c.Name(), command.FlagSetClient)
+	// The framework flags are defined here instead of through
+	// command.FlagSetClient, which takes -d for --debug, so that -d keeps
+	// meaning --detach. Their values are resolved by the framework before
+	// the command runs, and read with c.IsQuiet() and friends.
+	f := c.Meta.FlagSet(c.Name(), command.FlagSetNone)
+	f.BoolVar(new(bool), "no-color", false, "disable colored output; NO_COLOR or "+command.AppEnv(c.AppName(), "NO_COLOR")+" may also be set")
+	f.BoolVar(new(bool), "no-input", false, "never prompt for input; fail instead when input is required")
+	f.BoolVarP(new(bool), "quiet", "q", false, "only print essential output")
+	f.BoolVar(new(bool), "debug", false, "print debugging output; DEBUG or "+command.AppEnv(c.AppName(), "DEBUG")+" may also be set")
+	f.BoolVar(new(bool), "no-pager", false, "do not page long output")
+
 	f.StringSliceVar(&c.addresses, "address", []string{"localhost"}, "addresses to listen on (comma-separated); may be repeated; \"*\" binds all interfaces (IPv4 and IPv6)")
 	f.BoolVarP(&c.detach, "detach", "d", false, "run the helper container in the background and return immediately")
 	f.DurationVar(&c.runningTimeout, "container-running-timeout", portforward.DefaultRunningTimeout, "how long to wait for the helper container to be running")
@@ -131,7 +192,14 @@ func (c *PortForwardCommand) FlagSet() *flag.FlagSet {
 
 func (c *PortForwardCommand) AutocompleteFlags() complete.Flags {
 	return command.MergeAutocompleteFlags(
-		c.Meta.AutocompleteFlags(command.FlagSetClient),
+		complete.Flags{
+			"--no-color": complete.PredictNothing,
+			"--no-input": complete.PredictNothing,
+			"--quiet":    complete.PredictNothing,
+			"-q":         complete.PredictNothing,
+			"--debug":    complete.PredictNothing,
+			"--no-pager": complete.PredictNothing,
+		},
 		complete.Flags{
 			"--address":                   complete.PredictAnything,
 			"--container-running-timeout": complete.PredictAnything,
@@ -158,39 +226,24 @@ func (c *PortForwardCommand) AutocompleteFlags() complete.Flags {
 }
 
 func (c *PortForwardCommand) Run(args []string) int {
-	flags := c.FlagSet()
-	flags.Usage = func() { c.Ui.Output(c.Help()) }
-	if err := flags.Parse(args); err != nil {
-		c.Ui.Error(err.Error())
-		c.Ui.Error(command.CommandErrorText(c))
-		return 1
-	}
+	return command.Execute(c, args, c.run)
+}
 
-	rest := flags.Args()
-	if len(rest) < 1 {
-		c.Ui.Error("usage: port-forward TARGET [[LOCAL_PORT:]REMOTE_PORT ...]")
-		c.Ui.Error(command.CommandErrorText(c))
-		return 1
+func (c *PortForwardCommand) run(arguments map[string]command.Argument) error {
+	var ports []string
+	if argument, ok := arguments["ports"]; ok {
+		ports = argument.ListValue()
 	}
 
 	extraLabels, err := parseLabelFlags(c.extraLabels)
 	if err != nil {
-		c.Ui.Error(err.Error())
-		return 1
+		return err
 	}
 
-	logger, ok := c.Ui.(*command.ZerologUi)
-	if !ok {
-		c.Ui.Error("UI is not a ZerologUi")
-		return 1
-	}
-
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer cancel()
-
-	_, err = portforward.Forward(ctx, portforward.Options{
-		Target:              rest[0],
-		Ports:               rest[1:],
+	// c.Context is cancelled on SIGINT and SIGTERM
+	_, err = portforward.Forward(c.Context, portforward.Options{
+		Target:              arguments["target"].StringValue(),
+		Ports:               ports,
 		Addresses:           c.addresses,
 		Detach:              c.detach,
 		RestartPolicy:       c.restart,
@@ -211,13 +264,9 @@ func (c *PortForwardCommand) Run(args []string) int {
 		SourceRange:         c.sourceRange,
 		TCPHalfCloseTimeout: c.tcpHalfCloseTimeout,
 		UDPTimeout:          c.udpTimeout,
-		Logger:              logger,
+		Logger:              c.Ui,
 	})
-	if err != nil {
-		c.Ui.Error(err.Error())
-		return 1
-	}
-	return 0
+	return err
 }
 
 // parseLogOptFlags converts --log-opt key=value flags to a map the way

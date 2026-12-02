@@ -14,6 +14,8 @@
 #   bats test.bats                      # both smoke and integration
 #   bats test.bats -f 'smoke'           # to limit by name substring
 
+bats_require_minimum_version 1.5.0
+
 export SYSTEM_NAME="$(uname -s | tr '[:upper:]' '[:lower:]')"
 
 ARCH="$(uname -m)"
@@ -232,8 +234,8 @@ teardown() {
 
 @test "smoke: port-forward with no args errors" {
   run "$DOCKER_PORT_FORWARD" port-forward
-  assert_failure
-  assert_output_contains "usage: port-forward"
+  assert_exit_status 2
+  assert_output_contains "This command requires 1 and at most 2 arguments: <target> [ports...]"
 }
 
 @test "smoke: port-forward rejects invalid port spec" {
@@ -370,6 +372,182 @@ teardown() {
 }
 
 # ---------------------------------------------------------------------------
+# CLI interface tests (no Docker daemon required)
+# ---------------------------------------------------------------------------
+
+# PF_ALL_FLAGS sets every port-forward flag at once
+PF_ALL_FLAGS=(
+  --address 0.0.0.0 -d --container-running-timeout 5s --env-file e.env
+  --label a=b -f c.yml --helper-image img --log-driver json-file
+  --log-opt a=b --name n --network net --profile p --project-directory .
+  -p proj --pull missing --skip-preflight --restart no
+  --tcp-half-close-timeout 1s --udp-timeout 5s
+  --quiet --no-color --no-input --no-pager
+)
+
+# BAD_SOURCE_RANGE fails port-forward before docker is contacted
+BAD_SOURCE_RANGE=(--source-range "10.0.0.0/8,192.168.0.0/16")
+BAD_SOURCE_RANGE_ERROR='invalid --source-range value "10.0.0.0/8,192.168.0.0/16"'
+
+@test "[cli] version" {
+  run "$DOCKER_PORT_FORWARD" version
+  echo "output: $output"
+  echo "status: $status"
+  [[ "$status" -eq 0 ]]
+  [[ -n "$output" ]]
+}
+
+@test "[cli] --version" {
+  run "$DOCKER_PORT_FORWARD" --version
+  echo "output: $output"
+  echo "status: $status"
+  [[ "$status" -eq 0 ]]
+  [[ -n "$output" ]]
+}
+
+@test "[cli] port-forward help lists every flag" {
+  local invocation
+  for invocation in "port-forward --help" "help port-forward" "pf --help"; do
+    # shellcheck disable=SC2086
+    run env DOCKER_CLI_PLUGIN_ORIGINAL_CLI_COMMAND=docker "$DOCKER_PORT_FORWARD" $invocation
+    echo "invocation: $invocation"
+    echo "output: $output"
+    echo "status: $status"
+    [[ "$status" -eq 0 ]]
+    for flag in --address --container-running-timeout --env-file --label --helper-image \
+      --log-driver --log-opt --name --network --profile --project-directory --pull \
+      --skip-preflight --source-range --restart --tcp-half-close-timeout --udp-timeout \
+      --no-color --no-input --debug --no-pager; do
+      [[ "$output" == *"$flag "* ]]
+    done
+    [[ "$output" == *"-d, --detach"* ]]
+    [[ "$output" == *"-f, --file"* ]]
+    [[ "$output" == *"-p, --project-name"* ]]
+    [[ "$output" == *"-q, --quiet"* ]]
+    [[ "$output" == *"<target>"* ]]
+  done
+}
+
+@test "[cli] list and cleanup help list every flag" {
+  run "$DOCKER_PORT_FORWARD" port-forward list --help
+  echo "output: $output"
+  [[ "$status" -eq 0 ]]
+  for flag in --name --stale --target --no-color --quiet; do
+    [[ "$output" == *"$flag "* ]]
+  done
+
+  run "$DOCKER_PORT_FORWARD" port-forward cleanup --help
+  echo "output: $output"
+  [[ "$status" -eq 0 ]]
+  for flag in --dry-run --name --stale --target --no-color --quiet; do
+    [[ "$output" == *"$flag "* ]]
+  done
+}
+
+@test "[cli] port-forward accepts existing flags" {
+  run "$DOCKER_PORT_FORWARD" port-forward "${PF_ALL_FLAGS[@]}" "${BAD_SOURCE_RANGE[@]}" container/missing 8080:80 5432:5432 53:53/udp
+  echo "output: $output"
+  echo "status: $status"
+  [[ "$status" -eq 1 ]]
+  [[ "$output" == *"$BAD_SOURCE_RANGE_ERROR"* ]]
+}
+
+@test "[cli] port-forward accepts shorthand clusters" {
+  run "$DOCKER_PORT_FORWARD" port-forward -pdev -qd -f x.yml --name -d "${BAD_SOURCE_RANGE[@]}" container/missing 8080:80
+  echo "output: $output"
+  echo "status: $status"
+  [[ "$status" -eq 1 ]]
+  [[ "$output" == *"$BAD_SOURCE_RANGE_ERROR"* ]]
+  [[ "$output" != *"(from flag)"* ]]
+}
+
+@test "[cli] port-forward -d means --detach, not --debug" {
+  run "$DOCKER_PORT_FORWARD" port-forward --debug "${BAD_SOURCE_RANGE[@]}" container/missing 8080:80
+  echo "output: $output"
+  [[ "$status" -eq 1 ]]
+  [[ "$output" == *"--debug=true (from flag)"* ]]
+
+  run "$DOCKER_PORT_FORWARD" port-forward -d "${BAD_SOURCE_RANGE[@]}" container/missing 8080:80
+  echo "output: $output"
+  [[ "$status" -eq 1 ]]
+  [[ "$output" == *"$BAD_SOURCE_RANGE_ERROR"* ]]
+  [[ "$output" != *"(from flag)"* ]]
+
+  run env DOCKER_CLI_PLUGIN_ORIGINAL_CLI_COMMAND=docker "$DOCKER_PORT_FORWARD" pf -d "${BAD_SOURCE_RANGE[@]}" container/missing 8080:80
+  echo "output: $output"
+  [[ "$status" -eq 1 ]]
+  [[ "$output" != *"(from flag)"* ]]
+}
+
+@test "[cli] list and cleanup accept existing flags" {
+  DOCKER_HOST=unix:///nonexistent run "$DOCKER_PORT_FORWARD" port-forward list --name n --stale --target t --quiet --no-color
+  echo "output: $output"
+  echo "status: $status"
+  [[ "$status" -eq 1 ]]
+  [[ "$output" == *"failed to connect to the docker API"* ]]
+
+  DOCKER_HOST=unix:///nonexistent run "$DOCKER_PORT_FORWARD" port-forward cleanup --dry-run --name n --stale --target t --quiet --no-color
+  echo "output: $output"
+  echo "status: $status"
+  [[ "$status" -eq 1 ]]
+  [[ "$output" == *"failed to connect to the docker API"* ]]
+}
+
+@test "[cli] usage errors" {
+  run "$DOCKER_PORT_FORWARD" port-forward --nonexistent-flag container/missing
+  echo "output: $output"
+  [[ "$status" -eq 2 ]]
+  [[ "$output" == *"unknown flag"* ]]
+
+  run "$DOCKER_PORT_FORWARD"
+  echo "output: $output"
+  [[ "$status" -eq 2 ]]
+  [[ "$output" == *"port-forward"* ]]
+
+  run -127 "$DOCKER_PORT_FORWARD" nonexistent-command
+  echo "output: $output"
+  [[ "$status" -eq 127 ]]
+  [[ "$output" == *"Unknown command"* ]]
+}
+
+@test "[cli] docker-cli-plugin-metadata is hidden and quiet" {
+  run "$DOCKER_PORT_FORWARD" --help
+  [[ "$status" -eq 0 ]]
+  [[ "$output" != *"docker-cli-plugin-metadata"* ]]
+
+  run /bin/bash -c "'$DOCKER_PORT_FORWARD' docker-cli-plugin-metadata 2>&1 >/dev/null"
+  echo "stderr: $output"
+  [[ "$status" -eq 0 ]]
+  [[ -z "$output" ]]
+}
+
+@test "[cli] FORCE_COLOR colors output" {
+  FORCE_COLOR=1 run "$DOCKER_PORT_FORWARD" port-forward "${BAD_SOURCE_RANGE[@]}" container/missing 8080:80
+  echo "output: $output"
+  [[ "$status" -eq 1 ]]
+  [[ "$output" == *$'\e['* ]]
+}
+
+@test "[cli] --no-color disables colors" {
+  FORCE_COLOR=1 run "$DOCKER_PORT_FORWARD" port-forward --no-color "${BAD_SOURCE_RANGE[@]}" container/missing 8080:80
+  echo "output: $output"
+  [[ "$status" -eq 1 ]]
+  [[ "$output" != *$'\e['* ]]
+
+  FORCE_COLOR=1 run "$DOCKER_PORT_FORWARD" --no-color port-forward "${BAD_SOURCE_RANGE[@]}" container/missing 8080:80
+  [[ "$status" -eq 1 ]]
+  [[ "$output" != *$'\e['* ]]
+
+  FORCE_COLOR=1 NO_COLOR=1 run "$DOCKER_PORT_FORWARD" port-forward "${BAD_SOURCE_RANGE[@]}" container/missing 8080:80
+  [[ "$status" -eq 1 ]]
+  [[ "$output" != *$'\e['* ]]
+
+  FORCE_COLOR=1 DOCKER_PORT_FORWARD_NO_COLOR=1 run "$DOCKER_PORT_FORWARD" port-forward "${BAD_SOURCE_RANGE[@]}" container/missing 8080:80
+  [[ "$status" -eq 1 ]]
+  [[ "$output" != *$'\e['* ]]
+}
+
+# ---------------------------------------------------------------------------
 # Feature integration tests (require a Docker daemon)
 # ---------------------------------------------------------------------------
 
@@ -394,6 +572,27 @@ teardown() {
   if ! wait_http "http://127.0.0.1:${PORT}/" 10; then
     flunk "curl to forwarded port ${PORT} never succeeded"
   fi
+}
+
+@test "integration: --quiet hides detached forward progress" {
+  require_docker
+  start_nginx_target
+  PORT=$(free_port)
+  NAME="dpf-bats-detach-quiet-$$"
+
+  run "$DOCKER_PORT_FORWARD" port-forward \
+    --detach \
+    --quiet \
+    --name "$NAME" \
+    --label "${INTEGRATION_LABEL}=true" \
+    "container/$TARGET" "$PORT:80"
+  assert_success
+  refute_output_contains "Started detached helper"
+  refute_output_contains "Forwarding"
+
+  run docker inspect --format '{{.State.Running}}' "$NAME"
+  assert_success
+  assert_output "true"
 }
 
 @test "integration: detached helper defaults to unless-stopped restart policy" {

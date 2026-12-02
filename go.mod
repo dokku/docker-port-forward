@@ -4,7 +4,7 @@ go 1.26.11
 
 require (
 	github.com/compose-spec/compose-go/v2 v2.17.0
-	github.com/josegonzalez/cli-skeleton v0.27.0
+	github.com/josegonzalez/cli-skeleton v0.27.1
 	github.com/mitchellh/cli v1.1.5
 	github.com/opencontainers/image-spec v1.1.1
 	github.com/posener/complete v1.2.3
