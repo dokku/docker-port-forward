@@ -1,9 +1,7 @@
 package commands
 
 import (
-	"context"
 	"fmt"
-	"os"
 
 	"github.com/dokku/docker-port-forward/portforward"
 	"github.com/josegonzalez/cli-skeleton/command"
@@ -33,14 +31,28 @@ func (c *PortForwardCleanupCommand) Help() string {
 	return command.CommandHelp(c)
 }
 
-func (c *PortForwardCleanupCommand) Examples() map[string]string {
-	appName := os.Getenv("CLI_APP_NAME")
-	return map[string]string{
-		"Remove all stale helpers":                     fmt.Sprintf("%s %s", appName, c.Name()),
-		"Preview what would be removed":                fmt.Sprintf("%s %s --dry-run", appName, c.Name()),
-		"Remove only helpers for a specific target":    fmt.Sprintf("%s %s --target abc123", appName, c.Name()),
-		"Remove a specific helper by name":             fmt.Sprintf("%s %s --name port-forward-mydb-a9c2", appName, c.Name()),
-		"Remove helpers that can't reach their target": fmt.Sprintf("%s %s --stale", appName, c.Name()),
+func (c *PortForwardCleanupCommand) Examples() []command.Example {
+	return []command.Example{
+		{
+			Description: "Remove all stale helpers",
+			Command:     fmt.Sprintf("%s %s", c.AppName(), c.Name()),
+		},
+		{
+			Description: "Preview what would be removed",
+			Command:     fmt.Sprintf("%s %s --dry-run", c.AppName(), c.Name()),
+		},
+		{
+			Description: "Remove only helpers for a specific target",
+			Command:     fmt.Sprintf("%s %s --target abc123", c.AppName(), c.Name()),
+		},
+		{
+			Description: "Remove a specific helper by name",
+			Command:     fmt.Sprintf("%s %s --name port-forward-mydb-a9c2", c.AppName(), c.Name()),
+		},
+		{
+			Description: "Remove helpers that can't reach their target",
+			Command:     fmt.Sprintf("%s %s --stale", c.AppName(), c.Name()),
+		},
 	}
 }
 
@@ -50,10 +62,6 @@ func (c *PortForwardCleanupCommand) Arguments() []command.Argument {
 
 func (c *PortForwardCleanupCommand) AutocompleteArgs() complete.Predictor {
 	return complete.PredictNothing
-}
-
-func (c *PortForwardCleanupCommand) ParsedArguments(args []string) (map[string]command.Argument, error) {
-	return command.ParseArguments(args, c.Arguments())
 }
 
 func (c *PortForwardCleanupCommand) FlagSet() *flag.FlagSet {
@@ -78,51 +86,41 @@ func (c *PortForwardCleanupCommand) AutocompleteFlags() complete.Flags {
 }
 
 func (c *PortForwardCleanupCommand) Run(args []string) int {
-	flags := c.FlagSet()
-	flags.Usage = func() { c.Ui.Output(c.Help()) }
-	if err := flags.Parse(args); err != nil {
-		c.Ui.Error(err.Error())
-		c.Ui.Error(command.CommandErrorText(c))
-		return 1
-	}
+	return command.Execute(c, args, c.run)
+}
 
-	logger, ok := c.Ui.(*command.ZerologUi)
-	if !ok {
-		c.Ui.Error("UI is not a ZerologUi")
-		return 1
-	}
-
-	result, err := portforward.Cleanup(context.Background(), portforward.CleanupOptions{
+func (c *PortForwardCleanupCommand) run(arguments map[string]command.Argument) error {
+	result, err := portforward.Cleanup(c.Context, portforward.CleanupOptions{
 		DryRun: c.dryRun,
 		Name:   c.name,
 		Stale:  c.stale,
 		Target: c.target,
-		Logger: logger,
+		Logger: c.Ui,
 	})
 	if err != nil {
-		c.Ui.Error(err.Error())
-		return 1
+		return err
 	}
 
 	if len(result.Helpers) == 0 {
 		c.Ui.Info("No helper containers found.")
-		return 0
+		return nil
 	}
 
 	for _, h := range result.Helpers {
-		c.Ui.Info(formatHelperRow(h, false))
+		c.Ui.Output(formatHelperRow(h, false))
 	}
 
 	if c.dryRun {
-		c.Ui.Info(fmt.Sprintf("--dry-run: would remove %d helper container(s)", len(result.Helpers)))
-		return 0
+		c.Ui.Output(fmt.Sprintf("--dry-run: would remove %d helper container(s)", len(result.Helpers)))
+		return nil
 	}
 
-	c.Ui.Info(fmt.Sprintf("Removed %d of %d helper container(s).", result.Removed, len(result.Helpers)))
+	c.Ui.Output(fmt.Sprintf("Removed %d of %d helper container(s).", result.Removed, len(result.Helpers)))
 	if result.Removed != len(result.Helpers) {
-		return 1
+		// the summary above already reports the failure
+		return &command.ExitStatus{Code: 1}
 	}
-	return 0
+	return nil
 }
 
 // formatHelperRow renders one helper for `cleanup` and `list` output. The

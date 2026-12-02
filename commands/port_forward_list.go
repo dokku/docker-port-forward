@@ -1,9 +1,7 @@
 package commands
 
 import (
-	"context"
 	"fmt"
-	"os"
 
 	"github.com/dokku/docker-port-forward/portforward"
 	"github.com/josegonzalez/cli-skeleton/command"
@@ -33,13 +31,24 @@ func (c *PortForwardListCommand) Help() string {
 	return command.CommandHelp(c)
 }
 
-func (c *PortForwardListCommand) Examples() map[string]string {
-	appName := os.Getenv("CLI_APP_NAME")
-	return map[string]string{
-		"List all helpers":                           fmt.Sprintf("%s %s", appName, c.Name()),
-		"List helpers for a specific target":         fmt.Sprintf("%s %s --target abc123", appName, c.Name()),
-		"Show a specific helper by name":             fmt.Sprintf("%s %s --name port-forward-mydb-a9c2", appName, c.Name()),
-		"List helpers that can't reach their target": fmt.Sprintf("%s %s --stale", appName, c.Name()),
+func (c *PortForwardListCommand) Examples() []command.Example {
+	return []command.Example{
+		{
+			Description: "List all helpers",
+			Command:     fmt.Sprintf("%s %s", c.AppName(), c.Name()),
+		},
+		{
+			Description: "List helpers for a specific target",
+			Command:     fmt.Sprintf("%s %s --target abc123", c.AppName(), c.Name()),
+		},
+		{
+			Description: "Show a specific helper by name",
+			Command:     fmt.Sprintf("%s %s --name port-forward-mydb-a9c2", c.AppName(), c.Name()),
+		},
+		{
+			Description: "List helpers that can't reach their target",
+			Command:     fmt.Sprintf("%s %s --stale", c.AppName(), c.Name()),
+		},
 	}
 }
 
@@ -49,10 +58,6 @@ func (c *PortForwardListCommand) Arguments() []command.Argument {
 
 func (c *PortForwardListCommand) AutocompleteArgs() complete.Predictor {
 	return complete.PredictNothing
-}
-
-func (c *PortForwardListCommand) ParsedArguments(args []string) (map[string]command.Argument, error) {
-	return command.ParseArguments(args, c.Arguments())
 }
 
 func (c *PortForwardListCommand) FlagSet() *flag.FlagSet {
@@ -75,30 +80,25 @@ func (c *PortForwardListCommand) AutocompleteFlags() complete.Flags {
 }
 
 func (c *PortForwardListCommand) Run(args []string) int {
-	flags := c.FlagSet()
-	flags.Usage = func() { c.Ui.Output(c.Help()) }
-	if err := flags.Parse(args); err != nil {
-		c.Ui.Error(err.Error())
-		c.Ui.Error(command.CommandErrorText(c))
-		return 1
-	}
+	return command.Execute(c, args, c.run)
+}
 
-	helpers, err := portforward.List(context.Background(), portforward.ListOptions{
+func (c *PortForwardListCommand) run(arguments map[string]command.Argument) error {
+	helpers, err := portforward.List(c.Context, portforward.ListOptions{
 		Name:   c.name,
 		Stale:  c.stale,
 		Target: c.target,
 	})
 	if err != nil {
-		c.Ui.Error(err.Error())
-		return 1
+		return err
 	}
 
 	if len(helpers) == 0 {
 		c.Ui.Info("No helper containers found.")
-		return 0
+		return nil
 	}
 	for _, h := range helpers {
-		c.Ui.Info(formatHelperRow(h, true))
+		c.Ui.Output(formatHelperRow(h, true))
 	}
-	return 0
+	return nil
 }

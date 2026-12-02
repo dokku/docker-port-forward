@@ -72,6 +72,22 @@ Multiple port specs may be provided. If no port specs are given, the command pro
 | `--tcp-half-close-timeout` | duration | `0` (socat's `0.5s`) | How long each TCP forward waits for the other side after one side closes its write half (`socat -t`). Raise it for clients that half-close and then wait for a reply; the old dokku ambassador used `100000000s`. Must not be negative. |
 | `--udp-timeout` | duration | `60s` | Idle timeout for UDP pseudo-sessions inside the helper (`socat -T` for every UDP forward). Ignored when the invocation has no UDP pairs. |
 
+## Global flags
+
+Every command, including [`cleanup`](#port-forward-cleanup) and [`list`](#port-forward-list), also accepts these flags. They may be given before or after the command name.
+
+| Flag | Description |
+| ------ | ------------- |
+| `--no-color` | Disable colored output. Setting `NO_COLOR` or `DOCKER_PORT_FORWARD_NO_COLOR` does the same. |
+| `--no-input` | Never prompt for input; fail instead when input is required. |
+| `-q, --quiet` | Only print essential output: helper rows, warnings and errors. Progress messages such as `Forwarding ...` are hidden. |
+| `--debug` | Print debugging output. Setting `DEBUG` or `DOCKER_PORT_FORWARD_DEBUG` does the same. On `cleanup` and `list`, and before the command name, `-d` is short for `--debug`. On `port-forward` itself, `-d` stays short for `--detach`. |
+| `--no-pager` | Do not page long output. |
+
+Output is colored only when it goes to a terminal. `FORCE_COLOR` turns color on regardless, and `TERM=dumb` turns it off.
+
+The CLI also has an `examples` command, which shows examples for every command, and a `completion` command, which prints or installs the shell completion script.
+
 ## Auto-detection
 
 When no port specs are supplied, the command starts a short-lived probe container in the target's network namespace, reads `/proc/net/{tcp,tcp6,udp,udp6}`, and forwards every non-loopback listener it finds on the same host port.
@@ -246,6 +262,10 @@ docker pf -f docker-compose.yml -f docker-compose.dev.yml -p proj service/api 30
 ## Exit behavior
 
 In attached mode the command blocks until it receives `SIGINT` (Ctrl-C) or `SIGTERM`, then stops and removes the helper container it created. In detached mode the helper survives after the CLI returns and is cleaned up only when a `cleanup` command removes it (or by `docker rm`). With the default `unless-stopped` restart policy, a detached helper is also restarted after it exits or the Docker daemon restarts, unless it was stopped explicitly.
+
+After the first Ctrl-C the command prints `Gracefully stopping... (press Ctrl+C again to force)` and waits for the helper to be removed. A second Ctrl-C exits right away with code `130` without waiting, which can leave the helper running; remove it with [`cleanup`](#port-forward-cleanup).
+
+The command exits `1` when it fails, `2` when it is called with invalid flags or arguments, and `127` for an unknown command. Run without a target on a terminal, it prompts for one; pass `--no-input` to fail instead.
 
 ## port-forward cleanup
 
