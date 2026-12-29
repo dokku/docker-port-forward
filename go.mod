@@ -4,7 +4,7 @@ go 1.26.11
 
 require (
 	github.com/compose-spec/compose-go/v2 v2.18.0
-	github.com/josegonzalez/cli-skeleton v0.27.1
+	github.com/josegonzalez/cli-skeleton v0.27.2
 	github.com/mitchellh/cli v1.1.5
 	github.com/opencontainers/image-spec v1.1.1
 	github.com/posener/complete v1.2.3
@@ -63,7 +63,7 @@ require (
 	go.yaml.in/yaml/v4 v4.0.0 // indirect
 	golang.org/x/crypto v0.59.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
-	golang.org/x/term v0.48.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
+	golang.org/x/term v0.49.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 )
